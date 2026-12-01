@@ -5,3 +5,9 @@ __pycache__/
 .webui_secret_key
 .ipynb_checkpoints/
 webui_env/
+*.ipynb
+ex33*.py
+factory.py
+run_webui.ps1
+test.py
+txt
