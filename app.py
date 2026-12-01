@@ -1,4 +1,4 @@
-from flask import Flask, request, render_template_string
+from flask import Flask, request, render_template_string, redirect
 
 app = Flask(__name__)
 
@@ -114,7 +114,7 @@ def index():
                                    highest_student_grade=highest_student_grade,
                                    error_message=error_message)
 
-@app.route('/delete/<int:student_id>', methods=['POST', 'GET'])
+@app.route('/delete/<int:student_id>', methods=['GET', 'POST'])
 def delete_student(student_id):
     """Delete a student by their ID."""
     global students
@@ -123,12 +123,6 @@ def delete_student(student_id):
     students = [s for s in students if s['id'] != student_id]
     
     # Redirect back to main page
-    return redirect_to_index()
-
-def redirect_to_index():
-    """Helper function to redirect to index after deletion."""
-    from flask import redirect
-    
     return redirect('/')
 
 if __name__ == '__main__':
