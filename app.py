@@ -4,6 +4,7 @@ app = Flask(__name__)
 
 # Store student records in a list of dictionaries
 students = []
+student_id_counter = 0
 
 # HTML template for the web interface
 HTML_TEMPLATE = '''
@@ -32,13 +33,17 @@ HTML_TEMPLATE = '''
     <h2>All Student Records</h2>
     <table border="1">
         <tr>
+            <th>ID</th>
             <th>Name</th>
             <th>Grade</th>
+            <th>Action</th>
         </tr>
         {% for student in students %}
         <tr>
+            <td>{{ student['id'] }}</td>
             <td>{{ student['name'] }}</td>
             <td>{{ student['grade'] }}</td>
+            <td><a href="/delete/{{ student['id'] }}" style="color: red;">Delete</a></td>
         </tr>
         {% endfor %}
     </table>
@@ -91,7 +96,9 @@ def index():
                 if grade < 0 or grade > 100:
                     error_message = "Grade must be between 0 and 100."
                 else:
-                    students.append({'name': name, 'grade': grade})
+                    global student_id_counter
+                    student_id_counter += 1
+                    students.append({'id': student_id_counter, 'name': name, 'grade': grade})
             except ValueError:
                 error_message = "Grade must be an integer."
     
@@ -106,6 +113,23 @@ def index():
                                    highest_student_name=highest_student_name,
                                    highest_student_grade=highest_student_grade,
                                    error_message=error_message)
+
+@app.route('/delete/<int:student_id>', methods=['POST', 'GET'])
+def delete_student(student_id):
+    """Delete a student by their ID."""
+    global students
+    
+    # Find and remove the student with matching ID
+    students = [s for s in students if s['id'] != student_id]
+    
+    # Redirect back to main page
+    return redirect_to_index()
+
+def redirect_to_index():
+    """Helper function to redirect to index after deletion."""
+    from flask import redirect
+    
+    return redirect('/')
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000)
