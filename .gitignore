@@ -1,0 +1,7 @@
+.aider*
+__pycache__/
+.env
+.pytest_cache/
+.webui_secret_key
+.ipynb_checkpoints/
+webui_env/

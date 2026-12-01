@@ -15,6 +15,10 @@ HTML_TEMPLATE = '''
 <body>
     <h1>Student Grade Management</h1>
     
+    {% if error_message %}
+    <div style="color: red;">{{ error_message }}</div><br><br>
+    {% endif %}
+    
     <form method="POST">
         <label for="name">Student Name:</label><br>
         <input type="text" id="name" name="name"><br><br>
@@ -71,17 +75,25 @@ def find_highest_grade_student(students_list):
 
 @app.route('/', methods=['GET', 'POST'])
 def index():
+    error_message = None
+    
     if request.method == 'POST':
         name = request.form.get('name', '').strip()
         grade_str = request.form.get('grade', '')
         
         # Validate inputs
-        if name:
+        if not name:
+            error_message = "Student name cannot be empty."
+        else:
             try:
                 grade = int(grade_str)
-                students.append({'name': name, 'grade': grade})
+                
+                if grade < 0 or grade > 100:
+                    error_message = "Grade must be between 0 and 100."
+                else:
+                    students.append({'name': name, 'grade': grade})
             except ValueError:
-                pass
+                error_message = "Grade must be an integer."
     
     # Calculate statistics
     total_students = count_students(students)
@@ -92,7 +104,8 @@ def index():
                                    total_students=total_students,
                                    average_grade=average_grade,
                                    highest_student_name=highest_student_name,
-                                   highest_student_grade=highest_student_grade)
+                                   highest_student_grade=highest_student_grade,
+                                   error_message=error_message)
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000)
