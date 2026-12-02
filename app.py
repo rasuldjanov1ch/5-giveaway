@@ -1,4 +1,5 @@
 from flask import Flask, request, render_template_string, redirect
+from grades import calculate_average, get_highest_grade, is_valid_grade, get_status
 
 app = Flask(__name__)
 
@@ -36,6 +37,7 @@ HTML_TEMPLATE = '''
             <th>ID</th>
             <th>Name</th>
             <th>Grade</th>
+            <th>Status</th>
             <th>Action</th>
         </tr>
         {% for student in students %}
@@ -43,6 +45,7 @@ HTML_TEMPLATE = '''
             <td>{{ student['id'] }}</td>
             <td>{{ student['name'] }}</td>
             <td>{{ student['grade'] }}</td>
+            <td>{{ get_status(student['grade']) }}</td>
             <td><a href="/delete/{{ student['id'] }}" style="color: red;">Delete</a></td>
         </tr>
         {% endfor %}
@@ -53,6 +56,8 @@ HTML_TEMPLATE = '''
     <p>Total students: {{ total_students }}</p>
     <p>Average grade: {{ average_grade }}</p>
     <p>Highest grade student: {{ highest_student_name }} (Grade: {{ highest_student_grade }})</p>
+    <p>Passed students: {{ passed_count }}</p>
+    <p>Failed students: {{ failed_count }}</p>
     {% else %}
     <p>No students registered yet.</p>
     {% endif %}
@@ -65,18 +70,20 @@ def count_students(students_list):
     return len(students_list)
 
 def calculate_average_grade(students_list):
-    """Calculate the average grade of all students."""
+    """Calculate the average grade of all students using grades.py function."""
     if not students_list:
         return 0.0
-    total = sum(student['grade'] for student in students_list)
-    return round(total / len(students_list), 2)
+    grades = [student['grade'] for student in students_list]
+    return round(calculate_average(grades), 2)
 
 def find_highest_grade_student(students_list):
-    """Find the student with the highest grade."""
+    """Find the student with the highest grade using grades.py function."""
     if not students_list:
         return None, None
-    highest_student = max(students_list, key=lambda s: s['grade'])
-    return highest_student['name'], highest_student['grade']
+    grades = [student['grade'] for student in students_list]
+    highest_grade_value = get_highest_grade(grades)
+    highest_student = next((s for s in students_list if s['grade'] == highest_grade_value), None)
+    return highest_student['name'], highest_grade_value
 
 @app.route('/', methods=['GET', 'POST'])
 def index():
@@ -86,15 +93,16 @@ def index():
         name = request.form.get('name', '').strip()
         grade_str = request.form.get('grade', '')
         
-        # Validate inputs
+        # Validate inputs using is_valid_grade function
         if not name:
             error_message = "Student name cannot be empty."
         else:
             try:
                 grade = int(grade_str)
                 
-                if grade < 0 or grade > 100:
-                    error_message = "Grade must be between 0 and 100."
+                # Use is_valid_grade to validate the grade
+                if not is_valid_grade(grade):
+                    error_message = "Grade must be an integer between 0 and 100."
                 else:
                     global student_id_counter
                     student_id_counter += 1
@@ -107,11 +115,17 @@ def index():
     average_grade = calculate_average_grade(students)
     highest_student_name, highest_student_grade = find_highest_grade_student(students)
     
+    # Count passed and failed students using get_status
+    passed_count = sum(1 for student in students if get_status(student['grade']) == "Passed")
+    failed_count = sum(1 for student in students if get_status(student['grade']) == "Failed")
+    
     return render_template_string(HTML_TEMPLATE, students=students, 
                                    total_students=total_students,
                                    average_grade=average_grade,
                                    highest_student_name=highest_student_name,
                                    highest_student_grade=highest_student_grade,
+                                   passed_count=passed_count,
+                                   failed_count=failed_count,
                                    error_message=error_message)
 
 @app.route('/delete/<int:student_id>', methods=['GET', 'POST'])
