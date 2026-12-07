@@ -3,10 +3,18 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import TypedDict, cast
 
 import numpy as np
 import requests
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
+from numpy.typing import NDArray
+
+
+class Record(TypedDict):
+    source: str
+    text: str
+    embedding: list[float]
 
 
 # Configuration
@@ -38,7 +46,7 @@ os.environ["OLLAMA_API_BASE"] = OLLAMA_URL
 
 # Generate embeddings using Ollama
 
-def embed(texts):
+def embed(texts: list[str]) -> list[list[float]]:
     response = requests.post(
         OLLAMA_URL + "/api/embed",
         json={
@@ -50,14 +58,15 @@ def embed(texts):
 
     response.raise_for_status()
 
-    return response.json()["embeddings"]
+    payload = cast(dict[str, object], response.json())
+    return cast(list[list[float]], payload["embeddings"])
 
 
 # Download and index documentation
 
-def build_knowledge():
+def build_knowledge() -> None:
 
-    records = []
+    records: list[Record] = []
 
     for url in DOCUMENTATION:
 
@@ -73,7 +82,9 @@ def build_knowledge():
         ):
             tag.decompose()
 
-        main = soup.find("main") or soup.body
+        main = soup.find("main")
+        if not isinstance(main, Tag):
+            main = soup.body if soup.body is not None else soup
         text = main.get_text(" ", strip=True)
 
         chunks = [
@@ -108,28 +119,38 @@ def build_knowledge():
 
 # Retrieve relevant documentation
 
-def retrieve(task):
+def retrieve(task: str) -> None:
 
-    records = json.loads(
-        DATABASE.read_text(encoding="utf-8")
+    records = cast(
+        list[Record],
+        json.loads(DATABASE.read_text(encoding="utf-8"))
     )
+
+    if not records:
+        raise RuntimeError("Knowledge base is empty. Run with --index first.")
 
     query = np.array(
-        embed(["search_query: " + task])[0]
+        embed(["search_query: " + task])[0],
+        dtype=np.float64
     )
 
-    vectors = np.array([
-        record["embedding"]
-        for record in records
-    ])
+    vectors = np.array(
+        [record["embedding"] for record in records],
+        dtype=np.float64
+    )
 
-    scores = (vectors @ query) / (
+    denom = cast(
+        NDArray[np.float64],
         np.linalg.norm(vectors, axis=1)
-        * np.linalg.norm(query)
+        * float(np.linalg.norm(query))
         + 1e-12
     )
+    scores = cast(NDArray[np.float64], (vectors @ query) / denom)
 
-    indexes = np.argsort(scores)[-TOP_K:][::-1]
+    indexes = cast(
+        list[int],
+        np.argsort(scores)[-TOP_K:][::-1].tolist()
+    )
 
     sections = [
         "# Retrieved Technical Documentation"
@@ -154,13 +175,14 @@ def retrieve(task):
 
 # Execute a shell command
 
-def run(command):
+def run(command: list[str]) -> tuple[int, str]:
 
     result = subprocess.run(
         command,
         capture_output=True,
         text=True,
-        errors="replace"
+        errors="replace",
+        check=False
     )
 
     output = result.stdout + result.stderr
@@ -172,7 +194,7 @@ def run(command):
 
 # Validate generated code
 
-def test_project():
+def test_project() -> tuple[int, str]:
 
     code, output = run([
         sys.executable,
@@ -199,35 +221,40 @@ def test_project():
     return run([
         sys.executable,
         "-c",
-        "from app import app; "
-        "assert app.test_client().get('/').status_code == 200"
+        (
+            "from app import app; "
+            "assert app.test_client().get('/').status_code == 200"
+        )
     ])
 
 
 # Invoke Aider
 
-def generate_code(task):
+def generate_code(task: str) -> int:
 
-    return subprocess.run([
-        "aider",
-        "--model", CODING_MODEL,
-        "--edit-format", "whole",
-        "--map-tokens", "0",
-        "--no-analytics",
-        "--no-auto-commits",
-        "--no-dirty-commits",
-        "--yes-always",
-        "--read", str(CONTEXT),
-        "--read", "test_grades.py",
-        "--message", task,
-        "app.py",
-        "grades.py"
-    ]).returncode
+    return subprocess.run(
+        [
+            "aider",
+            "--model", CODING_MODEL,
+            "--edit-format", "whole",
+            "--map-tokens", "0",
+            "--no-analytics",
+            "--no-auto-commits",
+            "--no-dirty-commits",
+            "--yes-always",
+            "--read", str(CONTEXT),
+            "--read", "test_grades.py",
+            "--message", task,
+            "app.py",
+            "grades.py"
+        ],
+        check=False
+    ).returncode
 
 
 # Main agent workflow
 
-def main():
+def main() -> None:
 
     if "--index" in sys.argv:
 
