@@ -1,4 +1,4 @@
-from flask import Flask, request, render_template_string, redirect
+from flask import Flask, request, render_template_string, redirect, jsonify
 from grades import calculate_average, get_highest_grade, is_valid_grade, get_status
 
 app = Flask(__name__)
@@ -127,6 +127,11 @@ def index():
                                    passed_count=passed_count,
                                    failed_count=failed_count,
                                    error_message=error_message)
+
+@app.route('/api/students', methods=['GET'])
+def api_students():
+    """Return all registered students in JSON format."""
+    return jsonify(students)
 
 @app.route('/delete/<int:student_id>', methods=['GET', 'POST'])
 def delete_student(student_id):
