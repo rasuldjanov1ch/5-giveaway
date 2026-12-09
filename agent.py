@@ -27,17 +27,37 @@ DATABASE = Path("knowledge.json")
 CONTEXT = Path("rag_context.md")
 
 CHUNK_SIZE = 1200
-TOP_K = 3
+TOP_K = 5
 MAX_ATTEMPTS = 3
+
+MQTT_BROKER = os.getenv("MQTT_BROKER", "192.168.232.253")
+MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
+MQTT_TOPICS = [
+    "arduino/thermo",
+    "arduino/distance",
+    "arduino/knob",
+    "arduino/movement",
+    "arduino/buttons",
+]
+
+SOURCE_FILES = ["app.py", "mqtt_service.py"]
+TEST_FILES = ["test_app.py"]
 
 DOCUMENTATION = [
     "https://docs.python.org/3.12/tutorial/controlflow.html",
     "https://docs.python.org/3.12/tutorial/datastructures.html",
     "https://docs.python.org/3.12/tutorial/errors.html",
+    "https://docs.python.org/3.12/library/json.html",
+    "https://docs.python.org/3.12/library/threading.html",
+    "https://docs.python.org/3.12/library/unittest.mock.html",
+    "https://eclipse.dev/paho/files/paho.mqtt.python/html/client.html",
+    "https://eclipse.dev/paho/files/paho.mqtt.python/html/migrations.html",
     "https://flask.palletsprojects.com/en/stable/quickstart/",
     "https://flask.palletsprojects.com/en/stable/testing/",
+    "https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch",
+    "https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events",
     "https://docs.pytest.org/en/stable/how-to/assert.html",
-    "https://docs.pytest.org/en/stable/how-to/fixtures.html"
+    "https://docs.pytest.org/en/stable/how-to/fixtures.html",
 ]
 
 os.chdir(Path(__file__).resolve().parent)
@@ -200,9 +220,8 @@ def test_project() -> tuple[int, str]:
         sys.executable,
         "-m",
         "py_compile",
-        "app.py",
-        "grades.py",
-        "test_grades.py"
+        *SOURCE_FILES,
+        *TEST_FILES,
     ])
 
     if code != 0:
@@ -212,7 +231,7 @@ def test_project() -> tuple[int, str]:
         sys.executable,
         "-m",
         "pytest",
-        "-q"
+        "-q",
     ])
 
     if code != 0:
@@ -223,14 +242,21 @@ def test_project() -> tuple[int, str]:
         "-c",
         (
             "from app import app; "
-            "assert app.test_client().get('/').status_code == 200"
-        )
+            "client = app.test_client(); "
+            "assert client.get('/').status_code == 200; "
+            "resp = client.get('/api/sensors'); "
+            "assert resp.status_code == 200 and resp.is_json"
+        ),
     ])
 
 
 # Invoke Aider
 
 def generate_code(task: str) -> int:
+
+    read_args: list[str] = ["--read", str(CONTEXT)]
+    for test_file in TEST_FILES:
+        read_args.extend(["--read", test_file])
 
     return subprocess.run(
         [
@@ -242,13 +268,11 @@ def generate_code(task: str) -> int:
             "--no-auto-commits",
             "--no-dirty-commits",
             "--yes-always",
-            "--read", str(CONTEXT),
-            "--read", "test_grades.py",
+            *read_args,
             "--message", task,
-            "app.py",
-            "grades.py"
+            *SOURCE_FILES,
         ],
-        check=False
+        check=False,
     ).returncode
 
 
@@ -294,6 +318,8 @@ def main() -> None:
 
     prompt = (
         task
+        + f"\nMQTT broker: {MQTT_BROKER}:{MQTT_PORT}"
+        + f"\nMQTT topics: {', '.join(MQTT_TOPICS)}"
         + "\nUse the retrieved documentation as reference."
         + "\nPreserve existing functionality."
         + "\nDo not modify the existing tests."
@@ -330,7 +356,7 @@ def main() -> None:
         print("Changes were not pushed to GitHub.")
         return
 
-    run(["git", "diff", "--", "app.py", "grades.py"])
+    run(["git", "diff", "--", *SOURCE_FILES])
 
     code, changes = run([
         "git", "status", "--porcelain"
@@ -351,9 +377,9 @@ def main() -> None:
         return
 
     commands = [
-        ["git", "add", "app.py", "grades.py"],
+        ["git", "add", *SOURCE_FILES],
         ["git", "commit", "-m", "RAG agent: " + task],
-        ["git", "push", "origin", "main"]
+        ["git", "push", "origin", "main"],
     ]
 
     for command in commands:
