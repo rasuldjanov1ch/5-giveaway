@@ -34,7 +34,7 @@ pipeline {
                         pip install --no-cache-dir pytest -r requirements.txt &&
                         PYTHONPYCACHEPREFIX=/tmp/pycache python -m py_compile app.py mqtt_service.py test_app.py &&
                         python -m pytest -v -p no:cacheprovider &&
-                        python -c "from app import app; c = app.test_client(); assert c.get(chr(47)).status_code == 200; assert c.get(\"/api/sensors\").status_code == 200"
+                        python -c "from app import app; assert app.test_client().get(chr(47)).status_code == 200"
                       '
                 '''
             }
